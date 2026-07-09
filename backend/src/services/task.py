@@ -463,6 +463,198 @@ class TaskService(BaseService[Task, TaskRepository]):
         
         return retried
     
+    async def execute_task(
+        self,
+        task_id: UUID,
+        org_id: UUID,
+        user: User,
+        sync_mode: bool = True,  # Run synchronously for testing
+    ) -> Optional[Task]:
+        """
+        Execute a task with its assigned agent.
+        
+        Args:
+            task_id: Task ID
+            org_id: Organization ID
+            user: User triggering execution
+            sync_mode: If True, run inline (for testing). If False, queue to worker.
+            
+        Returns:
+            Task with updated status
+            
+        Raises:
+            BadRequestException: If task is not in queued status
+        """
+        task = await self.get_task(task_id, org_id, user)
+        if not task:
+            return None
+        
+        # Only queued tasks can be executed
+        if task.status != TaskStatus.QUEUED:
+            raise BadRequestException(
+                f"Cannot execute task with status '{task.status.value}'. "
+                "Task must be in 'queued' status."
+            )
+        
+        # Get agent for context
+        agent = await self.agent_repo.get(task.agent_id)
+        if not agent:
+            raise NotFoundException(resource="Agent", resource_id=str(task.agent_id))
+        
+        if agent.status == AgentStatus.DISABLED:
+            raise BadRequestException("Cannot execute task: agent is disabled")
+        
+        # Prepare task input for agent
+        task_input = {
+            "title": task.title,
+            "description": task.description,
+            "input_data": task.input_data or {},
+            "task_type": task.task_type.value,
+            "priority": task.priority.value,
+        }
+        
+        # Update task status to running
+        task = await self.task_repo.update(
+            db_obj=task,
+            obj_in={
+                "status": TaskStatus.RUNNING,
+                "started_at": datetime.now(timezone.utc),
+            }
+        )
+        
+        await self.log_repo.add_log(
+            task_id,
+            f"Task execution started by {user.email}",
+            level=TaskLogLevel.INFO,
+        )
+        
+        logger.info(
+            "task_execution_started",
+            task_id=str(task_id),
+            agent_id=str(agent.id),
+            triggered_by=str(user.id),
+        )
+        
+        if sync_mode:
+            # Run synchronously (inline) for testing
+            try:
+                from src.agents import AgentOrchestrator, ExecutionStatus
+                
+                orchestrator = AgentOrchestrator(self.task_repo.db)
+                result = await orchestrator.run_task(
+                    task_id=str(task.id),
+                    agent_id=str(agent.id),
+                    org_id=str(org_id),
+                    task_input=task_input,
+                    task_type=task.task_type.value,
+                )
+                
+                # Map agent status to task status
+                status = result.get("status")
+                if status == ExecutionStatus.COMPLETED:
+                    task_status = TaskStatus.COMPLETED
+                elif status == ExecutionStatus.WAITING_APPROVAL:
+                    task_status = TaskStatus.WAITING_APPROVAL
+                else:
+                    task_status = TaskStatus.FAILED
+                
+                # Update task with result
+                task = await self.task_repo.update(
+                    db_obj=task,
+                    obj_in={
+                        "status": task_status,
+                        "output_data": result.get("final_output"),
+                        "error_message": result.get("error"),
+                        "tokens_used": result.get("tokens_used", 0),
+                        "completed_at": datetime.now(timezone.utc) if status != ExecutionStatus.WAITING_APPROVAL else None,
+                        "thread_id": str(task.id),  # LangGraph thread ID
+                        "current_step": result.get("current_step"),
+                    }
+                )
+                
+                await self.log_repo.add_log(
+                    task_id,
+                    f"Task completed with status: {task_status.value}",
+                    level=TaskLogLevel.INFO if task_status == TaskStatus.COMPLETED else TaskLogLevel.WARNING,
+                )
+                
+                logger.info(
+                    "task_execution_completed",
+                    task_id=str(task_id),
+                    status=task_status.value,
+                    tokens_used=result.get("tokens_used", 0),
+                )
+                
+            except Exception as e:
+                logger.error(
+                    "Task execution failed",
+                    task_id=str(task_id),
+                    error=str(e),
+                )
+                
+                task = await self.task_repo.update(
+                    db_obj=task,
+                    obj_in={
+                        "status": TaskStatus.FAILED,
+                        "error_message": str(e),
+                        "completed_at": datetime.now(timezone.utc),
+                    }
+                )
+                
+                await self.log_repo.add_log(
+                    task_id,
+                    f"Task failed: {str(e)}",
+                    level=TaskLogLevel.ERROR,
+                )
+        else:
+            # Queue for background execution via ARQ
+            from arq import create_pool
+            from arq.connections import RedisSettings
+            from src.config.settings import get_settings
+            
+            settings = get_settings()
+            
+            # Parse Redis URL for ARQ
+            redis_url = settings.redis_url
+            host = "localhost"
+            port = 6379
+            database = 0
+            
+            if redis_url.startswith("redis://"):
+                parts = redis_url[8:].split("/")
+                host_port = parts[0]
+                if ":" in host_port:
+                    host, port_str = host_port.split(":")
+                    port = int(port_str)
+                if len(parts) > 1:
+                    database = int(parts[1])
+            
+            try:
+                redis = await create_pool(
+                    RedisSettings(host=host, port=port, database=database)
+                )
+                
+                await redis.enqueue_job(
+                    "run_agent_task",
+                    str(task.id),
+                    str(agent.id),
+                    str(org_id),
+                    task_input,
+                    task.task_type.value,
+                )
+                
+                await redis.close()
+                
+            except Exception as e:
+                logger.error(
+                    "Failed to queue task for execution",
+                    task_id=str(task_id),
+                    error=str(e),
+                )
+                raise BadRequestException(f"Failed to queue task: {str(e)}")
+        
+        return task
+    
     # =========================================================================
     # LOGS
     # =========================================================================

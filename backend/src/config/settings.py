@@ -106,6 +106,14 @@ class Settings(BaseSettings):
     qdrant_api_key: str = Field(default="", alias="QDRANT_API_KEY")
 
     # =========================================================================
+    # Agent System
+    # =========================================================================
+    agent_max_iterations: int = Field(default=15, alias="AGENT_MAX_ITERATIONS")
+    agent_task_timeout_seconds: int = Field(default=600, alias="AGENT_TASK_TIMEOUT_SECONDS")
+    agent_llm_temperature: float = Field(default=0.7, alias="AGENT_LLM_TEMPERATURE")
+    agent_llm_max_tokens: int = Field(default=4096, alias="AGENT_LLM_MAX_TOKENS")
+
+    # =========================================================================
     # Storage (S3/MinIO)
     # =========================================================================
     s3_endpoint_url: str = Field(default="http://localhost:9000", alias="S3_ENDPOINT_URL")

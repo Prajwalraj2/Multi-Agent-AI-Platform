@@ -11,6 +11,7 @@ import structlog
 from src.api.router import router as api_router
 from src.config.database import close_db, init_db
 from src.config.redis import close_redis
+from src.config.qdrant import init_qdrant_collections, close_qdrant_client
 from src.config.settings import get_settings
 from src.core.exceptions import AppException
 
@@ -29,12 +30,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if settings.is_development:
         await init_db()
     
+    # Initialize Qdrant vector database collections
+    try:
+        await init_qdrant_collections()
+        logger.info("Qdrant collections initialized")
+    except Exception as e:
+        logger.warning(
+            "Failed to initialize Qdrant (will retry on first use)",
+            error=str(e),
+        )
+    
     yield
     
     # Shutdown
     logger.info("Shutting down application")
     await close_db()
     await close_redis()
+    await close_qdrant_client()
 
 
 def create_app() -> FastAPI:

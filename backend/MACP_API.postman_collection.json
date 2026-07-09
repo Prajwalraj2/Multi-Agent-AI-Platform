@@ -726,7 +726,23 @@
           }
         },
         {
-          "name": "2. List Tasks",
+          "name": "2. Execute Task",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{task_id}}/execute",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", "{{task_id}}", "execute"]
+            },
+            "description": "IMPORTANT - this is the real deal, not a stub: it enqueues an ARQ (Redis) job that runs the actual LangGraph AgentOrchestrator, which calls a live LLM (OpenAI/Anthropic per the agent's `model` field) and executes tool calls.\n\nRequirements to see it actually complete (not just accept the request):\n1. Task must be in 'queued' status - i.e. run this right after 'Create Task' (unscheduled tasks auto-queue) and before Retry/Cancel.\n2. A valid OPENAI_API_KEY or ANTHROPIC_API_KEY must be set in backend/.env matching the agent's `model` field.\n3. A separate ARQ worker process must be running - this HTTP call only enqueues the job, it does NOT execute inline. Start it with:\n   uv run arq src.workers.agent_worker.WorkerSettings\n   (run this in a second terminal alongside uvicorn)\n\nWithout the worker running, this call will return 200 (task flips to 'running') but will never progress to 'completed' - check 'Get Task by ID' and 'Get Task Logs' afterward to see the real outcome."
+          }
+        },
+        {
+          "name": "3. List Tasks",
           "request": {
             "method": "GET",
             "header": [
@@ -752,7 +768,7 @@
           }
         },
         {
-          "name": "3. Get Task Stats",
+          "name": "4. Get Task Stats",
           "request": {
             "method": "GET",
             "header": [
@@ -768,7 +784,7 @@
           }
         },
         {
-          "name": "4. Get Task by ID",
+          "name": "5. Get Task by ID",
           "request": {
             "method": "GET",
             "header": [
@@ -783,7 +799,7 @@
           }
         },
         {
-          "name": "5. Update Task",
+          "name": "6. Update Task",
           "request": {
             "method": "PUT",
             "header": [
@@ -804,7 +820,7 @@
           }
         },
         {
-          "name": "6. Get Task Logs",
+          "name": "7. Get Task Logs",
           "request": {
             "method": "GET",
             "header": [
@@ -824,7 +840,7 @@
           }
         },
         {
-          "name": "7. Retry Task",
+          "name": "8. Retry Task",
           "request": {
             "method": "POST",
             "header": [
@@ -845,7 +861,7 @@
           }
         },
         {
-          "name": "8. Cancel Task",
+          "name": "9. Cancel Task",
           "request": {
             "method": "POST",
             "header": [

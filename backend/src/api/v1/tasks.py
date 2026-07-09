@@ -339,6 +339,35 @@ async def retry_task(
     return task
 
 
+@router.post(
+    "/{task_id}/execute",
+    response_model=TaskResponse,
+    summary="Execute task with agent",
+    description="Start agent execution for a queued task.",
+)
+async def execute_task(
+    task_id: UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: CurrentUser,
+    x_org_id: Annotated[UUID, Header(alias="X-Org-ID")],
+):
+    """
+    Execute a task with its assigned agent.
+    
+    The task must be in 'queued' status. This triggers
+    the agent to start working on the task asynchronously.
+    
+    Returns the task with updated status (running).
+    """
+    task_service = TaskService(db)
+    task = await task_service.execute_task(task_id, x_org_id, current_user)
+    
+    if not task:
+        raise NotFoundException(resource="Task", resource_id=str(task_id))
+    
+    return task
+
+
 # =============================================================================
 # TASK LOGS
 # =============================================================================
