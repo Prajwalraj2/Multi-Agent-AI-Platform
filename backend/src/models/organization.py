@@ -31,6 +31,7 @@ from src.models.base import BaseModel, SoftDeleteMixin
 # Avoid circular imports - only import for type checking
 if TYPE_CHECKING:
     from src.models.user import User
+    from src.models.agent import Agent
 
 
 class Organization(BaseModel, SoftDeleteMixin):
@@ -114,6 +115,13 @@ class Organization(BaseModel, SoftDeleteMixin):
         back_populates="organization",
         lazy="selectin",
         cascade="all, delete-orphan",
+    )
+    
+    # All agents belonging to this organization
+    agents: Mapped[list["Agent"]] = relationship(
+        "Agent",
+        back_populates="organization",
+        lazy="selectin",
     )
 
     def __repr__(self) -> str:

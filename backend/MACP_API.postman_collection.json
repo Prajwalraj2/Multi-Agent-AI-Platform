@@ -1,0 +1,1503 @@
+{
+  "info": {
+    "name": "MACP Backend API",
+    "description": "Multi-Agentic Company Platform - Backend API test collection. Covers Health, Auth, and Users (admin) endpoints implemented so far.\n\nSetup:\n1. Make sure the backend is running (uvicorn / docker-compose up) on {{baseUrl}}.\n2. Run requests top-to-bottom in the 'Auth' folder first - tokens are auto-captured into collection variables.\n3. For 'Users (Admin)' requests, the logged-in user must have is_superuser=true. Register a normal user first, then manually flip is_superuser=true in the DB, log in again to get a fresh token with admin rights (note: is_superuser is checked from DB on each request via CurrentUser/SuperUser dependency, not baked into the JWT, so just re-login after flipping the flag).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "macp-backend-api-collection"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000/api/v1", "type": "string" },
+    { "key": "access_token", "value": "", "type": "string" },
+    { "key": "refresh_token", "value": "", "type": "string" },
+    { "key": "user_id", "value": "", "type": "string" },
+    { "key": "test_email", "value": "testuser@example.com", "type": "string" },
+    { "key": "test_password", "value": "SecurePass123", "type": "string" },
+    { "key": "reset_token", "value": "", "type": "string" },
+    { "key": "verify_token", "value": "", "type": "string" },
+    { "key": "created_user_id", "value": "", "type": "string" },
+    { "key": "org_id", "value": "", "type": "string" },
+    { "key": "invite_user_id", "value": "", "type": "string" },
+    { "key": "agent_id", "value": "", "type": "string" },
+    { "key": "cloned_agent_id", "value": "", "type": "string" },
+    { "key": "task_id", "value": "", "type": "string" },
+    { "key": "approval_id", "value": "", "type": "string" },
+    { "key": "schedule_id", "value": "", "type": "string" },
+    { "key": "notification_id", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Basic Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+          }
+        },
+        {
+          "name": "Readiness Check (DB + Redis)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health/ready", "host": ["{{baseUrl}}"], "path": ["health", "ready"] }
+          }
+        },
+        {
+          "name": "Liveness Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health/live", "host": ["{{baseUrl}}"], "path": ["health", "live"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "1. Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('user_id', body.user_id);",
+                  "    if (body.tokens) {",
+                  "        pm.collectionVariables.set('access_token', body.tokens.access_token);",
+                  "        pm.collectionVariables.set('refresh_token', body.tokens.refresh_token);",
+                  "    }",
+                  "}",
+                  "pm.test('Status is 201', () => pm.response.code === 201);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\",\n  \"full_name\": \"Test User\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] },
+            "description": "Creates a new account and auto-logs in (returns tokens). Password requires: 8+ chars, 1 uppercase, 1 lowercase, 1 digit."
+          }
+        },
+        {
+          "name": "2. Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('access_token', body.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                  "}",
+                  "pm.test('Status is 200', () => pm.response.code === 200);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "3. Get Current User (Me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "4. Update Profile (Me)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Test User Updated\",\n  \"bio\": \"Testing the MACP API via Postman\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "5. Change Password",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"{{test_password}}\",\n  \"new_password\": \"NewSecurePass456\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/me/password", "host": ["{{baseUrl}}"], "path": ["auth", "me", "password"] },
+            "description": "NOTE: after running this, update the {{test_password}} variable to 'NewSecurePass456' so subsequent Login requests still work."
+          }
+        },
+        {
+          "name": "6. Refresh Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('access_token', body.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                  "}",
+                  "pm.test('Status is 200', () => pm.response.code === 200);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] },
+            "description": "Refresh tokens are single-use - old refresh_token gets blacklisted and this response's new one replaces it in the collection variable."
+          }
+        },
+        {
+          "name": "7. Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/forgot-password", "host": ["{{baseUrl}}"], "path": ["auth", "forgot-password"] },
+            "description": "Always returns success message regardless of whether the email exists (anti-enumeration). NOTE: email sending is currently stubbed (TODO in services/auth.py) - to get the actual reset token you must read it from the `password_reset_token` column on the users table in Postgres directly, then paste it into {{reset_token}}."
+          }
+        },
+        {
+          "name": "8. Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{reset_token}}\",\n  \"new_password\": \"ResetPass789\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/reset-password", "host": ["{{baseUrl}}"], "path": ["auth", "reset-password"] },
+            "description": "Requires a valid, non-expired token (1 hour expiry). Fetch it manually from the DB since email sending is stubbed."
+          }
+        },
+        {
+          "name": "9. Resend Verification",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/resend-verification", "host": ["{{baseUrl}}"], "path": ["auth", "resend-verification"] }
+          }
+        },
+        {
+          "name": "10. Verify Email",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{verify_token}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/verify-email", "host": ["{{baseUrl}}"], "path": ["auth", "verify-email"] },
+            "description": "Fetch the `email_verification_token` from the users table manually (email sending is stubbed) and paste it into {{verify_token}}."
+          }
+        },
+        {
+          "name": "11. Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] },
+            "description": "Blacklists the refresh token in Redis. Access token remains valid until natural expiry."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Organizations",
+      "item": [
+        {
+          "name": "1. Create Organization",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('org_id', body.id);",
+                  "}",
+                  "pm.test('Status is 201', () => pm.response.code === 201);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme Corporation\",\n  \"description\": \"Test organization created via Postman\",\n  \"logo_url\": null,\n  \"settings\": {}\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/organizations", "host": ["{{baseUrl}}"], "path": ["organizations"] },
+            "description": "Slug is auto-generated from name if not provided. Creator automatically becomes the owner."
+          }
+        },
+        {
+          "name": "2. List My Organizations",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/organizations?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            },
+            "description": "Returns organizations the current user belongs to, along with their role in each."
+          }
+        },
+        {
+          "name": "3. Get Organization by ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}"]
+            }
+          }
+        },
+        {
+          "name": "4. Update Organization",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme Corporation (Updated)\",\n  \"description\": \"Updated via Postman\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}"]
+            },
+            "description": "Admin or owner only. Slug cannot be changed after creation."
+          }
+        },
+        {
+          "name": "5. Invite Member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('invite_user_id', body.user_id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admincreated@example.com\",\n  \"role\": \"member\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}/members",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}", "members"]
+            },
+            "description": "Admin or owner only. The invited user must already have an account (e.g. create one via 'Users (Admin) > Create User' first). Role must be admin/member/viewer."
+          }
+        },
+        {
+          "name": "6. List Members",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}/members?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}", "members"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "role", "value": "", "disabled": true },
+                { "key": "search", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7. Update Member Role",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}/members/{{invite_user_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}", "members", "{{invite_user_id}}"]
+            },
+            "description": "Admin or owner only. Cannot change the owner's role - use transfer-ownership instead."
+          }
+        },
+        {
+          "name": "8. Remove Member",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}/members/{{invite_user_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}", "members", "{{invite_user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "9. Leave Organization",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}/leave",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}", "leave"]
+            },
+            "description": "Removes the currently authenticated user from the org. Owners cannot leave - transfer ownership first."
+          }
+        },
+        {
+          "name": "10. Transfer Ownership",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}/transfer-ownership?new_owner_id={{invite_user_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}", "transfer-ownership"],
+              "query": [
+                { "key": "new_owner_id", "value": "{{invite_user_id}}" }
+              ]
+            },
+            "description": "Owner only. new_owner_id is passed as a query param per the route signature (not a request body). The new owner must already be a member."
+          }
+        },
+        {
+          "name": "11. Delete Organization",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/organizations/{{org_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["organizations", "{{org_id}}"]
+            },
+            "description": "Owner only. Soft delete - data retained but marked deleted."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Agents",
+      "item": [
+        {
+          "name": "1. Create Agent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('agent_id', body.id);",
+                  "}",
+                  "pm.test('Status is 201', () => pm.response.code === 201);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Developer Agent\",\n  \"description\": \"Handles code generation and PR reviews\",\n  \"category\": \"sdlc\",\n  \"agent_type\": \"developer\",\n  \"instructions\": \"You are an expert software developer agent. Review code, write tests, and open pull requests.\",\n  \"model\": \"gpt-4o\",\n  \"temperature\": 0.7,\n  \"max_tokens\": 4000,\n  \"tools\": [\"github\"],\n  \"permissions\": {},\n  \"is_template\": false,\n  \"metadata\": {}\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/agents", "host": ["{{baseUrl}}"], "path": ["agents"] },
+            "description": "Requires X-Org-ID header - use the org_id captured from the Organizations folder (create one there first). category enum: sdlc|marketing|business|support|legal|executive|custom. agent_type enum: developer|qa|devops|security|release|content|social|ads|engagement|competitor|research|ceo|custom."
+          }
+        },
+        {
+          "name": "2. List Agents",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agents?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "category", "value": "sdlc", "disabled": true },
+                { "key": "agent_type", "value": "developer", "disabled": true },
+                { "key": "status", "value": "idle", "disabled": true },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "is_template", "value": "false", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "3. Get Agent Templates",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/agents/templates", "host": ["{{baseUrl}}"], "path": ["agents", "templates"] },
+            "description": "X-Org-ID is optional here per the route signature. Returns system + org templates."
+          }
+        },
+        {
+          "name": "4. Get Agent by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agents/{{agent_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents", "{{agent_id}}"]
+            }
+          }
+        },
+        {
+          "name": "5. Update Agent",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated description via Postman\",\n  \"temperature\": 0.5\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/agents/{{agent_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents", "{{agent_id}}"]
+            },
+            "description": "Significant changes create a new version snapshot (see 'Get Version History')."
+          }
+        },
+        {
+          "name": "6. Clone Agent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('cloned_agent_id', body.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Developer Agent (Clone)\",\n  \"include_permissions\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/agents/{{agent_id}}/clone",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents", "{{agent_id}}", "clone"]
+            }
+          }
+        },
+        {
+          "name": "7. Disable Agent",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agents/{{agent_id}}/disable",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents", "{{agent_id}}", "disable"]
+            }
+          }
+        },
+        {
+          "name": "8. Enable Agent",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agents/{{agent_id}}/enable",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents", "{{agent_id}}", "enable"]
+            }
+          }
+        },
+        {
+          "name": "9. Get Version History",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agents/{{agent_id}}/versions?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents", "{{agent_id}}", "versions"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "10. Rollback to Version",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agents/{{agent_id}}/rollback?version_number=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents", "{{agent_id}}", "rollback"],
+              "query": [{ "key": "version_number", "value": "1" }]
+            },
+            "description": "version_number is passed as a query param per the route signature."
+          }
+        },
+        {
+          "name": "11. Delete Agent",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agents/{{cloned_agent_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["agents", "{{cloned_agent_id}}"]
+            },
+            "description": "Deletes the cloned agent (not the primary one still used by Tasks below). Soft delete. Cannot delete a running agent."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "item": [
+        {
+          "name": "1. Create Task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('task_id', body.id);",
+                  "}",
+                  "pm.test('Status is 201', () => pm.response.code === 201);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Review pull request #123\",\n  \"description\": \"Check code quality and run tests\",\n  \"agent_id\": \"{{agent_id}}\",\n  \"task_type\": \"manual\",\n  \"priority\": \"medium\",\n  \"input_data\": {\n    \"pr_number\": 123,\n    \"repo\": \"org/repo\"\n  },\n  \"max_retries\": 3,\n  \"timeout_seconds\": 300,\n  \"metadata\": {}\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/tasks", "host": ["{{baseUrl}}"], "path": ["tasks"] },
+            "description": "Requires X-Org-ID header and an existing agent_id (create one in the Agents folder first). task_type enum: manual|scheduled|webhook|delegated. priority enum: low|medium|high|critical."
+          }
+        },
+        {
+          "name": "2. List Tasks",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "status", "value": "pending", "disabled": true },
+                { "key": "priority", "value": "medium", "disabled": true },
+                { "key": "task_type", "value": "manual", "disabled": true },
+                { "key": "agent_id", "value": "{{agent_id}}", "disabled": true },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "from_date", "value": "", "disabled": true },
+                { "key": "to_date", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "3. Get Task Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", "stats"],
+              "query": [{ "key": "agent_id", "value": "{{agent_id}}", "disabled": true }]
+            }
+          }
+        },
+        {
+          "name": "4. Get Task by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{task_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", "{{task_id}}"]
+            }
+          }
+        },
+        {
+          "name": "5. Update Task",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Review pull request #123 (updated)\",\n  \"priority\": \"high\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{task_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", "{{task_id}}"]
+            },
+            "description": "Only pending or queued tasks can be updated."
+          }
+        },
+        {
+          "name": "6. Get Task Logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{task_id}}/logs?page=1&page_size=100",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", "{{task_id}}", "logs"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "100" },
+                { "key": "level", "value": "info", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7. Retry Task",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reset_retries\": false,\n  \"new_input\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{task_id}}/retry",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", "{{task_id}}", "retry"]
+            },
+            "description": "Only valid for tasks with status=failed."
+          }
+        },
+        {
+          "name": "8. Cancel Task",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Cancelled via Postman test\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{task_id}}/cancel",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", "{{task_id}}", "cancel"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Approvals (Human-in-the-Loop)",
+      "item": [
+        {
+          "name": "1. List Approvals",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/approvals?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["approvals"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "status", "value": "pending", "disabled": true },
+                { "key": "approval_type", "value": "high_risk", "disabled": true },
+                { "key": "urgency", "value": "high", "disabled": true },
+                { "key": "agent_id", "value": "{{agent_id}}", "disabled": true },
+                { "key": "pending_only", "value": "true", "disabled": true }
+              ]
+            },
+            "description": "NOTE: there is no POST /approvals endpoint - approvals are created internally by the agent execution engine when an agent needs human sign-off (e.g. before sending an email or merging a PR). Since that engine isn't implemented yet, this list will likely be empty until agent execution exists. To test the approve/reject flow end-to-end right now, insert a row directly into the `approvals` table in Postgres, then use the {{approval_id}} variable below."
+          }
+        },
+        {
+          "name": "2. Get Pending Count",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/approvals/pending", "host": ["{{baseUrl}}"], "path": ["approvals", "pending"] }
+          }
+        },
+        {
+          "name": "3. Get Approval Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/approvals/stats", "host": ["{{baseUrl}}"], "path": ["approvals", "stats"] }
+          }
+        },
+        {
+          "name": "4. Get Approval by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/approvals/{{approval_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["approvals", "{{approval_id}}"]
+            }
+          }
+        },
+        {
+          "name": "5. Approve Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Looks safe, approved via Postman\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/approvals/{{approval_id}}/approve",
+              "host": ["{{baseUrl}}"],
+              "path": ["approvals", "{{approval_id}}", "approve"]
+            },
+            "description": "Marks approval APPROVED and resumes the waiting task (sets it back to RUNNING)."
+          }
+        },
+        {
+          "name": "6. Reject Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Too risky, rejecting via Postman\",\n  \"note\": \"Please have a human handle this instead\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/approvals/{{approval_id}}/reject",
+              "host": ["{{baseUrl}}"],
+              "path": ["approvals", "{{approval_id}}", "reject"]
+            },
+            "description": "Marks approval REJECTED and fails the waiting task with the given reason."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Schedules",
+      "item": [
+        {
+          "name": "1. Create Schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('schedule_id', body.id);",
+                  "}",
+                  "pm.test('Status is 201', () => pm.response.code === 201);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Daily Report Generation\",\n  \"description\": \"Generates a daily summary report\",\n  \"cron_expression\": \"0 9 * * 1-5\",\n  \"timezone\": \"UTC\",\n  \"agent_id\": \"{{agent_id}}\",\n  \"task_title_template\": \"Daily Report - {date}\",\n  \"task_description\": \"Auto-generated daily report task\",\n  \"task_input\": {},\n  \"task_priority\": \"medium\",\n  \"task_timeout_seconds\": 300,\n  \"max_runs\": null\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/schedules", "host": ["{{baseUrl}}"], "path": ["schedules"] },
+            "description": "Requires X-Org-ID and an existing agent_id (create in Agents folder first). cron_expression needs 5 or 6 space-separated fields. task_priority enum: low|medium|high|critical."
+          }
+        },
+        {
+          "name": "2. List Schedules",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/schedules?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "status", "value": "active", "disabled": true },
+                { "key": "agent_id", "value": "{{agent_id}}", "disabled": true },
+                { "key": "is_enabled", "value": "true", "disabled": true },
+                { "key": "search", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "3. Get Schedule by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/{{schedule_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules", "{{schedule_id}}"]
+            }
+          }
+        },
+        {
+          "name": "4. Update Schedule",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Daily Report Generation (Updated)\",\n  \"cron_expression\": \"0 10 * * 1-5\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/schedules/{{schedule_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules", "{{schedule_id}}"]
+            },
+            "description": "Changing cron_expression or timezone recalculates next_run_at."
+          }
+        },
+        {
+          "name": "5. Manually Trigger Schedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/{{schedule_id}}/trigger",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules", "{{schedule_id}}", "trigger"]
+            },
+            "description": "Creates a task immediately regardless of cron timing. Good way to test the schedule -> task link without waiting for the actual cron time."
+          }
+        },
+        {
+          "name": "6. Get Run History",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/{{schedule_id}}/history?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules", "{{schedule_id}}", "history"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "status", "value": "success", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7. Pause Schedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/{{schedule_id}}/pause",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules", "{{schedule_id}}", "pause"]
+            }
+          }
+        },
+        {
+          "name": "8. Enable Schedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/{{schedule_id}}/enable",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules", "{{schedule_id}}", "enable"]
+            }
+          }
+        },
+        {
+          "name": "9. Disable Schedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/{{schedule_id}}/disable",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules", "{{schedule_id}}", "disable"]
+            }
+          }
+        },
+        {
+          "name": "10. Delete Schedule",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/{{schedule_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["schedules", "{{schedule_id}}"]
+            },
+            "description": "Soft delete - run history is retained."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "1. List Notifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "is_read", "value": "false", "disabled": true },
+                { "key": "notification_type", "value": "task_completed", "disabled": true },
+                { "key": "priority", "value": "high", "disabled": true },
+                { "key": "organization_id", "value": "{{org_id}}", "disabled": true }
+              ]
+            },
+            "description": "NOTE: there is no POST /notifications endpoint - notifications are created internally by other services (task completion, approvals, schedule runs, member invites, etc.). This list is scoped to the current user and will be empty until those flows fire. If you invited a member earlier (Organizations folder), check that user's notifications after logging in as them."
+          }
+        },
+        {
+          "name": "2. Get Unread Count",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": { "raw": "{{baseUrl}}/notifications/count", "host": ["{{baseUrl}}"], "path": ["notifications", "count"] }
+          }
+        },
+        {
+          "name": "3. Get Notification by ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{notification_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications", "{{notification_id}}"]
+            }
+          }
+        },
+        {
+          "name": "4. Mark as Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notification_ids\": [\"{{notification_id}}\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/notifications/read", "host": ["{{baseUrl}}"], "path": ["notifications", "read"] }
+          }
+        },
+        {
+          "name": "5. Mark All as Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": { "raw": "{{baseUrl}}/notifications/read-all", "host": ["{{baseUrl}}"], "path": ["notifications", "read-all"] },
+            "description": "Body is optional - can filter by notification_type and/or before (datetime). Empty body marks everything as read."
+          }
+        },
+        {
+          "name": "6. Dismiss Notifications",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notification_ids\": [\"{{notification_id}}\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/notifications/dismiss", "host": ["{{baseUrl}}"], "path": ["notifications", "dismiss"] }
+          }
+        },
+        {
+          "name": "7. Get Preferences",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": { "raw": "{{baseUrl}}/notifications/preferences", "host": ["{{baseUrl}}"], "path": ["notifications", "preferences"] }
+          }
+        },
+        {
+          "name": "8. Update Preferences",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preferences\": [\n    {\n      \"notification_type\": \"task_completed\",\n      \"in_app_enabled\": true,\n      \"email_enabled\": false,\n      \"slack_enabled\": false,\n      \"minimum_priority\": \"normal\"\n    },\n    {\n      \"notification_type\": \"approval_requested\",\n      \"in_app_enabled\": true,\n      \"email_enabled\": true,\n      \"minimum_priority\": \"high\"\n    }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/notifications/preferences", "host": ["{{baseUrl}}"], "path": ["notifications", "preferences"] },
+            "description": "notification_type enum: task_completed|task_failed|task_waiting|approval_requested|approval_approved|approval_rejected|approval_expired|agent_error|agent_started|agent_completed|schedule_run|schedule_failed|system_alert|system_update|member_invited|member_joined|member_left|role_changed. minimum_priority enum: low|normal|high|urgent."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analytics",
+      "item": [
+        {
+          "name": "Dashboard Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/analytics/dashboard", "host": ["{{baseUrl}}"], "path": ["analytics", "dashboard"] },
+            "description": "High-level metrics: task counts, agent counts, approval counts, schedule counts, performance metrics."
+          }
+        },
+        {
+          "name": "Task Analytics",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/tasks?period=week",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "tasks"],
+              "query": [
+                { "key": "period", "value": "week" },
+                { "key": "start_date", "value": "2026-07-01", "disabled": true },
+                { "key": "end_date", "value": "2026-07-09", "disabled": true },
+                { "key": "agent_id", "value": "{{agent_id}}", "disabled": true }
+              ]
+            },
+            "description": "period enum: today|yesterday|week|month|quarter|year. Use start_date/end_date (YYYY-MM-DD) instead for a custom range - don't mix both."
+          }
+        },
+        {
+          "name": "Agent Analytics",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/agents?period=week&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "agents"],
+              "query": [
+                { "key": "period", "value": "week" },
+                { "key": "limit", "value": "10" },
+                { "key": "start_date", "value": "", "disabled": true },
+                { "key": "end_date", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Usage Analytics",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "X-Org-ID", "value": "{{org_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/usage?period=month",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "usage"],
+              "query": [
+                { "key": "period", "value": "month" },
+                { "key": "start_date", "value": "", "disabled": true },
+                { "key": "end_date", "value": "", "disabled": true }
+              ]
+            },
+            "description": "Token/cost usage metrics, with trend comparison to the previous period."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users (Admin - Superuser Only)",
+      "item": [
+        {
+          "name": "List Users",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/users?page=1&page_size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "is_active", "value": "true", "disabled": true },
+                { "key": "is_verified", "value": "true", "disabled": true },
+                { "key": "is_superuser", "value": "false", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get User by ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{user_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Create User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('created_user_id', body.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admincreated@example.com\",\n  \"password\": \"AdminCreated123\",\n  \"full_name\": \"Admin Created User\",\n  \"is_active\": true,\n  \"is_verified\": true,\n  \"is_superuser\": false\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] }
+          }
+        },
+        {
+          "name": "Update User",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Admin Created User (Updated)\",\n  \"is_verified\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{created_user_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{created_user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Deactivate User",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{created_user_id}}/deactivate",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{created_user_id}}", "deactivate"]
+            }
+          }
+        },
+        {
+          "name": "Activate User",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{created_user_id}}/activate",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{created_user_id}}", "activate"]
+            }
+          }
+        },
+        {
+          "name": "Delete User (Soft Delete)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{created_user_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{created_user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete User (Hard Delete)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{created_user_id}}?hard=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{created_user_id}}"],
+              "query": [{ "key": "hard", "value": "true" }]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

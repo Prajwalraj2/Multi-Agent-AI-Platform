@@ -10,7 +10,7 @@ Pattern:
     - ModelRepository: Model-specific operations extending BaseRepository
 
 Usage:
-    from src.repositories import UserRepository
+    from src.repositories import UserRepository, OrganizationRepository
     
     async def get_user_service(db: AsyncSession):
         repo = UserRepository(db)
@@ -19,8 +19,30 @@ Usage:
 
 from src.repositories.base import BaseRepository
 from src.repositories.user import UserRepository
+from src.repositories.organization import OrganizationRepository, MembershipRepository
+from src.repositories.agent import AgentRepository, AgentVersionRepository
+from src.repositories.task import TaskRepository, TaskLogRepository
+from src.repositories.approval import ApprovalRepository
+from src.repositories.schedule import ScheduleRepository, ScheduleRunRepository
+from src.repositories.notification import (
+    NotificationRepository,
+    NotificationPreferenceRepository,
+)
+from src.repositories.analytics import AnalyticsRepository
 
 __all__ = [
     "BaseRepository",
     "UserRepository",
+    "OrganizationRepository",
+    "MembershipRepository",
+    "AgentRepository",
+    "AgentVersionRepository",
+    "TaskRepository",
+    "TaskLogRepository",
+    "ApprovalRepository",
+    "ScheduleRepository",
+    "ScheduleRunRepository",
+    "NotificationRepository",
+    "NotificationPreferenceRepository",
+    "AnalyticsRepository",
 ]

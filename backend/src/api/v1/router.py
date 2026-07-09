@@ -13,7 +13,18 @@ WHY:
 
 from fastapi import APIRouter
 
-from src.api.v1 import health, auth, users
+from src.api.v1 import (
+    health,
+    auth,
+    users,
+    organizations,
+    agents,
+    tasks,
+    approvals,
+    schedules,
+    notifications,
+    analytics,
+)
 
 router = APIRouter(prefix="/v1")
 
@@ -30,16 +41,30 @@ router.include_router(auth.router)
 # User management endpoints (admin only)
 router.include_router(users.router)
 
+# Organization management endpoints
+router.include_router(organizations.router)
+
+# Agent management endpoints
+router.include_router(agents.router)
+
+# Task management endpoints
+router.include_router(tasks.router)
+
+# Approval management endpoints (human-in-the-loop)
+router.include_router(approvals.router)
+
+# Schedule management endpoints (recurring tasks)
+router.include_router(schedules.router)
+
+# Notification management endpoints
+router.include_router(notifications.router)
+
+# Analytics endpoints (dashboard metrics)
+router.include_router(analytics.router)
+
 # =============================================================================
 # TODO: Add more routers as they are created
 # =============================================================================
-# router.include_router(organizations.router)
-# router.include_router(agents.router)
-# router.include_router(tasks.router)
-# router.include_router(approvals.router)
-# router.include_router(schedules.router)
 # router.include_router(integrations.router)
 # router.include_router(webhooks.router)
 # router.include_router(documents.router)
-# router.include_router(notifications.router)
-# router.include_router(analytics.router)
